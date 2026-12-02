@@ -275,8 +275,9 @@ The new allocation constraint is
 
 $$
 \sum_{k=1}^{K}x_{kh}
-=
-n_h^*+d_h^+-d_h^-
+$$
+$$
+= n_h^*+d_h^+-d_h^-
 $$
 
 The objective function becomes
@@ -368,8 +369,10 @@ Under simple random sampling without replacement within each stratum, the varian
 
 $$
 \operatorname{Var}(\bar{Y}_{st})
-=
-\sum_{h=1}^{L}
+$$
+
+$$
+= \sum_{h=1}^{L}
 W_h^2
 \left(1-\frac{n_h}{N_h}\right)
 \frac{S_h^2}{n_h}
