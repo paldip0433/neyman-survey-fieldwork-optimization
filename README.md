@@ -372,7 +372,7 @@ $$
 $$
 
 $$
-= \sum_{h=1}^{L}
+\sum_{h=1}^{L}
 W_h^2
 \left(1-\frac{n_h}{N_h}\right)
 \frac{S_h^2}{n_h}
@@ -388,7 +388,9 @@ The percentage increase in variance is calculated as
 
 $$
 \text{Variance increase}
-=
+$$
+
+$$
 \frac{V-V_{\text{Neyman}}}
 {V_{\text{Neyman}}}
 \times100
