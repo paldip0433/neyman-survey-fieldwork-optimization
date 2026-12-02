@@ -368,7 +368,7 @@ $$
 Under simple random sampling without replacement within each stratum, the variance is
 
 $$
-\operatorname{Var}(\bar{Y}_{st})
+Var(\bar{Y}_{st})
 $$
 
 $$
