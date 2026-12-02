@@ -1,0 +1,5 @@
+Team,Capacity,Used,Unused,Utilization_Percent
+Team_A,85,85,0,100.0
+Team_B,80,80,0,100.0
+Team_C,75,65,10,86.66666666666667
+Team_D,70,70,0,100.0

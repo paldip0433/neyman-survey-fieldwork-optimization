@@ -2,7 +2,8 @@ numpy
 pandas
 matplotlib
 networkx
-pulp
+pulp==3.0.2
 pyomo
 highspy
 jupyter
+pytest

@@ -1,498 +1,583 @@
-# Optimal Survey Sampling and Fieldwork Allocation
+# Network Flow Models for Optimal Survey Sampling and Fieldwork Allocation
 
-## Neyman Allocation with Minimum-Cost Network Flow Optimization
+**IE 501 - Optimization Models | IIT Bombay**
 
-A statistical optimization project combining **Neyman allocation** from stratified sampling with **minimum-cost fieldwork allocation** using linear/integer optimization.
+This project combines Neyman allocation from stratified sampling with minimum-cost network flow optimization.
 
-The project asks a practical question:
+## 1. Introduction
 
-> Given statistically desirable sample sizes across survey strata, how should limited field teams be assigned to those strata so that fieldwork cost is minimized without sacrificing too much statistical precision?
+In a survey, we often divide the population into different groups and collect samples from each group. These groups are called strata.
 
-The model is demonstrated on a **synthetic survey dataset of 1,000 respondents**, divided into three strata: **Rural, Semi-Urban, and Urban**.
+Neyman allocation helps us decide how many samples should be collected from each stratum to reduce the variance of the estimator.
 
----
+However, in practice, survey teams have limited capacity. The cost of collecting data also differs across regions and field teams.
 
-## Project Highlights
+In this project, we use network flow optimization to assign field teams to different strata while keeping the total fieldwork cost as low as possible.
 
-- Computes statistically efficient sample sizes using **Neyman allocation**.
-- Models field teams as supply/capacity nodes and survey strata as demand nodes.
-- Solves the fieldwork assignment problem as a **minimum-cost flow / integer linear program**.
-- Implements the optimization independently using **PuLP** and **Pyomo**.
-- Performs a **team-capacity sensitivity analysis**.
-- Introduces a flexible Neyman formulation controlled by a penalty parameter **λ**.
-- Quantifies the **cost–statistical-precision trade-off** using the variance of the stratified sample mean.
+We also study what happens when we allow small changes in the original Neyman allocation.
 
----
+## 2. Objectives
 
-## Problem Setup
+- Find the sample size for each stratum using Neyman allocation.
+- Assign interviews to field teams at minimum cost.
+- Solve the optimization problem using PuLP and Pyomo.
+- Study the effect of increasing team capacity.
+- Study the effect of allowing deviations from Neyman allocation.
+- Compare fieldwork cost and statistical precision.
 
-The survey population is divided into:
+## 3. Dataset
 
-1. Rural
-2. Semi-Urban
-3. Urban
+The project uses a synthetic survey dataset containing 1,000 respondents and 22 variables.
 
-The study variable is **Monthly Income**.
+Monthly income is used as the study variable.
 
-Neyman allocation gives the statistically preferred sample size for each stratum. The project then adds operational constraints:
+| Stratum | Population | Mean income | Standard deviation |
+|---|---:|---:|---:|
+| Rural | 350 | 26,060.03 | 10,476.91 |
+| Semi-Urban | 230 | 43,711.24 | 15,162.81 |
+| Urban | 420 | 73,602.14 | 27,342.85 |
+| Total | 1,000 | - | - |
 
-- each field team has a limited interview capacity;
-- the cost of an interview depends on the team and stratum;
-- the final allocation must satisfy the required sample size;
-- in the flexible model, deviations from the Neyman targets are allowed but penalized.
+The main variables used in this project are:
 
-The overall framework is:
+| Variable | Description |
+|---|---|
+| Respondent_ID | Unique respondent ID |
+| Stratum | Rural, Semi-Urban or Urban |
+| Monthly_Income | Monthly income of the respondent |
+| Interview_Cost | Cost of conducting an interview |
+| GPS_Distance_km | Distance travelled |
+| Survey_Time_Min | Time required for an interview |
+| Travel_Difficulty | Difficulty of travelling to the respondent |
 
-**Statistical efficiency → Operational feasibility → Optimization**
+The dataset is available [here](data/synthetic_survey_dataset.csv).
 
----
+## 4. Methodology
 
-# Mathematical Formulation
+```mermaid
+flowchart TD
+    A[Synthetic Survey Dataset] --> B[Stratum Statistics]
+    B --> C[Neyman Allocation]
+    A --> D[Team-Stratum Cost Matrix]
+    C --> E[Minimum-Cost Flow Model]
+    D --> E
+    E --> F[PuLP - CBC]
+    E --> G[Pyomo - HiGHS]
+    F --> H[Solver Comparison]
+    G --> H
+    H --> I[Capacity Sensitivity Analysis]
+    H --> J[Flexible Neyman Allocation]
+    J --> K[Penalty Sensitivity Analysis]
+    K --> L[Cost and Variance Comparison]
+```
 
-## 1. Neyman Allocation
+## 5. Neyman Allocation
 
-For stratum $h$, let:
+Let
 
-- $N_h$ = population size
-- $S_h$ = within-stratum standard deviation
-- $n$ = total sample size
+- $N_h$ be the population size of stratum $h$.
+- $S_h$ be the standard deviation of stratum $h$.
+- $n$ be the total sample size.
+- $n_h^*$ be the Neyman target for stratum $h$.
 
-The Neyman allocation used in the project is
-
-$$
-n_h^*
-= $$
-
-$$
-\frac{N_h S_h}
-{\sum_{j=1}^{L} N_j S_j}
-$$
-
-Thus, strata with larger populations and greater variability receive larger sample sizes.
-
----
-
-## 2. Minimum-Cost Fieldwork Allocation
-
-Let:
-
-- $k=1,\ldots,K$ denote field teams
-- $h=1,\ldots,L$ denote strata
-- $x_{kh}$ = number of interviews assigned to team $k$ in stratum $h$
-- $C_k$ = maximum interview capacity of team $k$
-- $c_{kh}$ = cost per interview when team $k$ works in stratum $h$
-
-The exact Neyman model minimizes
+The Neyman allocation formula is
 
 $$
-\min
-\sum_{k=1}^{K}
-\sum_{h=1}^{L}
-c_{kh}x_{kh}
+n_h^* = n \frac{N_h S_h}{\sum_{j=1}^{L} N_j S_j}
 $$
 
-subject to
+A stratum receives more samples if it has a larger population or a higher standard deviation.
+
+Here, the total sample size is fixed at 300. The largest remainder method is used to convert the sample sizes into integers while keeping their sum equal to 300.
+
+### Sample allocation
+
+| Stratum | Population | Neyman sample |
+|---|---:|---:|
+| Rural | 350 | 59 |
+| Semi-Urban | 230 | 56 |
+| Urban | 420 | 185 |
+| Total | 1,000 | 300 |
+
+![Neyman allocation](figures/01_neyman_allocation.png)
+
+The Urban stratum receives the largest number of samples because it has both a large population and a high standard deviation in monthly income.
+
+[View allocation results](results/neyman_allocation.csv)
+
+## 6. Fieldwork Cost and Team Capacity
+
+The cost of conducting an interview depends on the stratum and the field team.
+
+We construct a baseline cost for each stratum using interview cost, travel distance, interview time and travel difficulty.
+
+Team-specific factors are then used to obtain the final cost matrix.
+
+### Team-stratum cost matrix
+
+| Team | Rural | Semi-Urban | Urban |
+|---|---:|---:|---:|
+| Team A | 28.93 | 22.02 | 18.11 |
+| Team B | 27.67 | 20.26 | 20.12 |
+| Team C | 22.64 | 20.92 | 21.73 |
+| Team D | 22.14 | 22.02 | 21.13 |
+
+![Cost matrix](figures/02_cost_matrix.png)
+
+Team A has the lowest interview cost in the Urban stratum, while Team D has the lowest cost in the Rural stratum.
+
+### Team capacities
+
+| Team | Maximum interviews |
+|---|---:|
+| Team A | 85 |
+| Team B | 80 |
+| Team C | 75 |
+| Team D | 70 |
+| Total | 310 |
+
+The total capacity is 310, and we need to conduct 300 interviews.
+
+[Cost matrix](results/cost_matrix.csv) |
+[Team capacities](results/team_capacity.csv) |
+[Stratum costs](results/stratum_cost_summary.csv)
+
+## 7. Minimum-Cost Network Flow Model
+
+Let
+
+- $x_{kh}$ be the number of interviews assigned to team $k$ in stratum $h$.
+- $c_{kh}$ be the cost per interview.
+- $C_k$ be the maximum capacity of team $k$.
+- $n_h^*$ be the required sample size of stratum $h$.
+
+### Objective function
 
 $$
-\sum_{k=1}^{K} x_{kh} = n_h^*
+\min \sum_{k=1}^{K}\sum_{h=1}^{L} c_{kh}x_{kh}
+$$
+
+### Constraints
+
+Each stratum must receive its required number of interviews.
+
+$$
+\sum_{k=1}^{K}x_{kh}=n_h^*
 \qquad \forall h
 $$
 
+The number of interviews assigned to a team cannot exceed its capacity.
+
 $$
-\sum_{h=1}^{L} x_{kh} \leq C_k
+\sum_{h=1}^{L}x_{kh}\leq C_k
 \qquad \forall k
 $$
 
-$$
-x_{kh} \geq 0
-$$
-
-This is a transportation / minimum-cost-flow formulation.
-
-The network interpretation is:
-
-**Source → Team Nodes → Stratum Nodes → Sink**
-
----
-
-## 3. Flexible Neyman Allocation
-
-The flexible model allows the allocation to deviate from the exact Neyman targets.
-
-Let:
-
-- $d_h^+$ = positive deviation
-- $d_h^-$ = negative deviation
-
-The allocation constraint becomes
+The number of interviews must be a non-negative integer.
 
 $$
-\sum_{k=1}^{K}x_{kh}=
-$$
-$$
-n_h^* + d_h^+ - d_h^-
-\qquad \forall h
+x_{kh}\in\mathbb{Z}_{\geq 0}
 $$
 
-The objective becomes
+This problem can be represented as a minimum-cost flow network.
+
+```text
+Source --> Field Teams --> Strata --> Sink
+```
+
+The flow on an edge represents the number of interviews assigned.
+
+## 8. Optimal Fieldwork Allocation
+
+The following allocation was obtained after solving the optimization problem.
+
+| Team | Rural | Semi-Urban | Urban | Total |
+|---|---:|---:|---:|---:|
+| Team A | 0 | 0 | 85 | 85 |
+| Team B | 0 | 0 | 80 | 80 |
+| Team C | 9 | 56 | 0 | 65 |
+| Team D | 50 | 0 | 20 | 70 |
+| Total | 59 | 56 | 185 | 300 |
+
+**Minimum fieldwork cost: 6,053.83**
+
+![Optimal network flow](figures/03_optimal_network_flow.png)
+
+All three Neyman targets are satisfied, and none of the teams exceeds its capacity.
+
+### Team utilization
+
+| Team | Used capacity | Available capacity | Utilization |
+|---|---:|---:|---:|
+| Team A | 85 | 85 | 100% |
+| Team B | 80 | 80 | 100% |
+| Team C | 65 | 75 | 86.67% |
+| Team D | 70 | 70 | 100% |
+| Total | 300 | 310 | 96.77% |
+
+![Team utilization](figures/04_team_utilization.png)
+
+Teams A, B and D are fully utilized. Team C has an unused capacity of 10 interviews.
+
+[Optimal allocation](results/optimal_allocation.csv) |
+[Team utilization](results/team_utilization.csv)
+
+## 9. Solver Comparison
+
+The same optimization problem was solved using two different implementations.
+
+| Implementation | Solver | Status | Minimum cost |
+|---|---|---|---:|
+| PuLP | CBC | Optimal | 6,053.83 |
+| Pyomo | HiGHS | Optimal | 6,053.83 |
+
+Both solvers returned the same optimal cost and the same team allocation in this experiment.
+
+The difference between their objective values is zero.
+
+[Solver comparison](results/solver_comparison.csv) |
+[Pyomo allocation](results/pyomo_allocation.csv)
+
+## 10. Capacity Sensitivity Analysis
+
+In this experiment, we increase the capacity of the field teams and solve the optimization problem again.
+
+The Neyman sample sizes are kept unchanged.
+
+| Capacity factor | Total capacity | Minimum cost | Cost saving |
+|---:|---:|---:|---:|
+| 1.00 | 310 | 6,053.83 | 0.00 |
+| 1.05 | 324 | 6,033.21 | 20.62 |
+| 1.10 | 340 | 6,017.09 | 36.74 |
+| 1.15 | 355 | 6,002.37 | 51.46 |
+| 1.20 | 372 | 5,986.38 | 67.45 |
+| 1.30 | 402 | 5,959.74 | 94.09 |
+
+![Capacity sensitivity](figures/05_capacity_sensitivity.png)
+
+As the capacity increases, the minimum fieldwork cost decreases. This happens because the model can assign more interviews to teams with lower interview costs.
+
+At a capacity factor of 1.30, the fieldwork cost decreases by about 1.55%.
+
+However, increasing capacity also increases the amount of unused capacity. The cost of providing this additional capacity is not included in the model.
+
+[Complete capacity sensitivity results](results/capacity_sensitivity.csv)
+
+## 11. Flexible Neyman Allocation
+
+So far, we have required the sample sizes to match the Neyman targets exactly.
+
+We now allow the sample sizes to move away from these targets within a specified limit.
+
+Let $d_h^+$ and $d_h^-$ denote the positive and negative deviations from the Neyman target.
+
+The new allocation constraint is
+
+$$
+\sum_{k=1}^{K}x_{kh}
+=
+n_h^*+d_h^+-d_h^-
+$$
+
+The objective function becomes
 
 $$
 \min
 \left[
 \sum_{k=1}^{K}\sum_{h=1}^{L}c_{kh}x_{kh}
 +
-\lambda
-\sum_{h=1}^{L}(d_h^+ + d_h^-)
+\lambda\sum_{h=1}^{L}(d_h^++d_h^-)
 \right]
 $$
 
-Here, $\lambda$ controls how strongly departures from Neyman allocation are penalized.
-
-- Smaller $\lambda$ → greater emphasis on reducing fieldwork cost.
-- Larger $\lambda$ → greater emphasis on staying close to Neyman allocation.
-
----
-
-# Dataset
-
-The computational experiment uses a synthetic survey dataset containing **1,000 respondents**.
-
-| Stratum | Population |
-|---|---:|
-| Rural | 350 |
-| Semi-Urban | 230 |
-| Urban | 420 |
-| **Total** | **1,000** |
-
-The notebook uses the following variables:
-
-- `Respondent_ID`
-- `Stratum`
-- `Monthly_Income`
-- `Interview_Cost`
-- `GPS_Distance_km`
-- `Survey_Time_Min`
-- `Travel_Difficulty`
-
-Place the CSV at:
-
-```text
-data/synthetic_survey_dataset.csv
-```
-
----
-
-# Main Results
-
-For a total sample size of **300**, the Neyman allocation is:
-
-| Stratum | Neyman Sample |
-|---|---:|
-| Rural | 59 |
-| Semi-Urban | 56 |
-| Urban | 185 |
-| **Total** | **300** |
-
-### Team Capacities
-
-| Team | Capacity |
-|---|---:|
-| Team A | 85 |
-| Team B | 80 |
-| Team C | 75 |
-| Team D | 70 |
-
-Total capacity = **310 interviews**.
-
-### Optimal Exact-Neyman Fieldwork Allocation
-
-| Team | Rural | Semi-Urban | Urban |
-|---|---:|---:|---:|
-| Team A | 0 | 0 | 85 |
-| Team B | 0 | 0 | 80 |
-| Team C | 9 | 56 | 0 |
-| Team D | 50 | 0 | 20 |
-
-The required stratum totals are exactly:
-
-- Rural = 59
-- Semi-Urban = 56
-- Urban = 185
-
-The minimum fieldwork cost is:
+where
 
 $$
-\boxed{6053.83}
+d_h^+,d_h^-\geq 0
 $$
 
----
-
-# PuLP vs Pyomo
-
-The exact allocation problem is solved independently using:
-
-- **PuLP + CBC**
-- **Pyomo + HiGHS**
-
-Both implementations return the same optimal objective:
+The total number of interviews remains fixed.
 
 $$
-6053.83
+\sum_{k=1}^{K}\sum_{h=1}^{L}x_{kh}=300
 $$
 
-This provides a computational cross-check of the optimization model.
+The team capacity constraints remain unchanged. The model uses a maximum deviation setting of 25% from the Neyman targets.
 
----
+The penalty parameter $\lambda$ controls how much importance is given to staying close to the original allocation.
 
-# Capacity Sensitivity Analysis
+- A small value of $\lambda$ gives more importance to reducing fieldwork cost.
+- A large value of $\lambda$ gives more importance to matching the Neyman targets.
 
-| Capacity Factor | Total Capacity | Minimum Cost |
-|---:|---:|---:|
-| 1.00 | 310 | 6053.83 |
-| 1.05 | 324 | 6033.21 |
-| 1.10 | 340 | 6017.09 |
-| 1.15 | 355 | 6002.37 |
-| 1.20 | 372 | 5986.38 |
-| 1.30 | 402 | 5959.74 |
+## 12. Penalty Sensitivity Analysis
 
-Increasing team capacity gives the optimizer more freedom to use lower-cost team–stratum assignments, reducing minimum fieldwork cost.
+We tested 41 values of $\lambda$ from 0 to 2 with a step size of 0.05.
 
----
+### Fieldwork cost
 
-# Cost–Precision Trade-off
+![Fieldwork cost vs penalty](figures/06_lambda_cost.png)
 
-The flexible model allows the allocation to move away from exact Neyman allocation.
+As the penalty increases, the fieldwork cost increases because the model moves closer to the original Neyman allocation.
 
-The variance benchmark under the exact Neyman allocation is
+### Deviation from Neyman allocation
+
+The total absolute deviation is calculated as
 
 $$
-\mathrm{Var}(\bar{Y}_{st})
-\approx 752660.94
+D=\sum_{h=1}^{L}|n_h-n_h^*|
 $$
 
-At the lowest-cost allocation tested,
+![Deviation from Neyman allocation](figures/07_lambda_deviation.png)
+
+The deviation decreases as the penalty increases.
+
+The first tested value of $\lambda$ at which the exact Neyman allocation is obtained is 0.90.
+
+### Sample allocation for different penalties
+
+| Tested penalty range | Rural | Semi-Urban | Urban | Total deviation |
+|---|---:|---:|---:|---:|
+| 0.00 - 0.50 | 44 | 70 | 186 | 30 |
+| 0.55 - 0.60 | 45 | 70 | 185 | 28 |
+| 0.65 - 0.85 | 50 | 65 | 185 | 18 |
+| 0.90 - 2.00 | 59 | 56 | 185 | 0 |
+
+The graphs have a step-like shape because the number of interviews is an integer and the same allocation can remain optimal for several penalty values.
+
+[Penalty sensitivity results](results/lambda_sensitivity.csv) |
+[Stratum allocations](results/lambda_stratum_allocations.csv) |
+[Team allocations](results/lambda_team_allocations.csv)
+
+## 13. Statistical Precision
+
+We use the variance of the stratified sample mean to compare the statistical precision of different allocations.
+
+The stratified mean estimator is
 
 $$
-(44,70,186)
+\bar{Y}_{st}=\sum_{h=1}^{L}W_h\bar{Y}_h
 $$
 
-the fieldwork cost is
+where
 
 $$
-6031.24
+W_h=\frac{N_h}{N}
 $$
 
-and the variance is
+Under simple random sampling without replacement within each stratum, the variance is
 
 $$
-783085.85
+\operatorname{Var}(\bar{Y}_{st})
+=
+\sum_{h=1}^{L}
+W_h^2
+\left(1-\frac{n_h}{N_h}\right)
+\frac{S_h^2}{n_h}
 $$
 
-This is approximately **4.04% higher** than the Neyman benchmark.
-
-An intermediate allocation,
+The variance under the exact Neyman allocation is used as the benchmark.
 
 $$
-(50,65,185)
+V_{\text{Neyman}}=752660.9363
 $$
 
-has cost
+The percentage increase in variance is calculated as
 
 $$
-6038.35
+\text{Variance increase}
+=
+\frac{V-V_{\text{Neyman}}}
+{V_{\text{Neyman}}}
+\times100
 $$
 
-with only about a **1.46% increase in variance**.
+![Variance increase vs penalty](figures/08_lambda_variance.png)
 
-The exact Neyman allocation becomes optimal in the tested penalty grid at
+In this experiment, the variance decreases as the penalty increases and the allocation moves closer to the Neyman targets.
 
-$$
-\lambda = 0.90
-$$
+## 14. Cost and Statistical Precision
 
-Therefore, the optimization exposes a practical decision frontier:
+The main results of the flexible model are given below.
 
-> A small reduction in fieldwork cost can be obtained by accepting a controlled increase in statistical variance.
+| Penalty | Allocation (R, S, U) | Fieldwork cost | Variance increase |
+|---:|---|---:|---:|
+| 0.00 | (44, 70, 186) | 6,031.24 | 4.0423% |
+| 0.55 | (45, 70, 185) | 6,032.25 | 3.6493% |
+| 0.65 | (50, 65, 185) | 6,038.35 | 1.4550% |
+| 0.90 | (59, 56, 185) | 6,053.83 | 0.0000% |
 
----
+![Cost and precision trade-off](figures/09_cost_precision_frontier.png)
 
-# Methodology
+The four points shown in the graph are the distinct nondominated solutions obtained from the tested penalty values.
 
-```text
-Synthetic Survey Dataset
-          |
-          v
-   Stratified Analysis
-          |
-          v
-   Neyman Allocation
-          |
-          v
-  Target Sample Sizes
-          |
-          v
-Minimum-Cost Flow Model
-          |
-          +------ PuLP
-          |
-          +------ Pyomo
-          |
-          v
-   Optimal Team Assignment
-          |
-          v
- Sensitivity Analysis
-          |
-          v
- Flexible Neyman Allocation
-          |
-          v
- Cost–Precision Analysis
-```
+A solution is called nondominated if no other tested solution has both a lower or equal cost and a lower or equal variance, with at least one of them being strictly lower.
 
----
+The dashed lines are only used to connect the observed points. They do not represent additional feasible allocations.
 
-# Repository Structure
+Some observations from the experiment:
+
+- At $\lambda=0$, we save 22.59 cost units, but the variance increases by about 4.04%.
+- At $\lambda=0.65$, we save 15.48 cost units with a variance increase of about 1.46%.
+- At $\lambda=0.90$, the exact Neyman allocation is obtained.
+
+The cost savings are small in this dataset. Therefore, the choice between these allocations depends on how much increase in variance we are willing to accept.
+
+[Cost-precision results](results/cost_precision_frontier.csv)
+
+## 15. Repository Structure
 
 ```text
 neyman-survey-fieldwork-optimization/
-│
-├── README.md
-├── requirements.txt
-├── .gitignore
-├── neyman_fieldwork_allocation.ipynb
-│
-└── data/
-    └── synthetic_survey_dataset.csv
+|
+|-- data/
+|   `-- synthetic_survey_dataset.csv
+|
+|-- docs/
+|   `-- project_presentation.pptx
+|
+|-- notebooks/
+|   `-- neyman_fieldwork_allocation.ipynb
+|
+|-- src/
+|   |-- __init__.py
+|   |-- config.py
+|   |-- data_processing.py
+|   |-- neyman_allocation.py
+|   |-- cost_matrix.py
+|   |-- statistical_precision.py
+|   |-- pulp_optimizer.py
+|   |-- pyomo_optimizer.py
+|   |-- flexible_allocation.py
+|   |-- sensitivity_analysis.py
+|   `-- visualization.py
+|
+|-- tests/
+|   |-- test_neyman_allocation.py
+|   |-- test_optimization.py
+|   `-- test_sensitivity.py
+|
+|-- results/
+|-- figures/
+|-- main.py
+|-- requirements.txt
+|-- README.md
+`-- .gitignore
 ```
 
-For the first GitHub upload, this structure is sufficient. Results and figures can be added later.
+The `results/` folder contains 15 CSV files, and the `figures/` folder contains nine plots generated by the Python code.
 
----
+## 16. How to Run the Project
 
-# Installation
+### Clone the repository
 
-Python 3.10+ is recommended.
+```bash
+git clone https://github.com/paldip0433/neyman-survey-fieldwork-optimization.git
+
+cd neyman-survey-fieldwork-optimization
+```
+
+### Install the required libraries
 
 ```bash
 pip install -r requirements.txt
 ```
 
-The Pyomo implementation uses the HiGHS interface and therefore requires `highspy`.
-
----
-
-# Running the Project
-
-Launch Jupyter:
+### Run the complete project
 
 ```bash
-jupyter notebook
+python main.py
 ```
 
-Open:
+This runs the statistical analysis, both optimization models, the sensitivity experiments and the visualization code.
 
-```text
-neyman_fieldwork_allocation.ipynb
+All results and figures are saved in their respective folders.
+
+### Run the tests
+
+```bash
+python -m pytest tests -v
 ```
 
-Run the notebook cells from top to bottom.
+The project was tested using Python 3.13.18 in Google Colab.
 
-The notebook:
+PuLP version 3.0.2 was used for compatibility with the CBC implementation.
 
-1. loads the survey data;
-2. computes Neyman allocation;
-3. constructs team–stratum costs;
-4. solves the minimum-cost fieldwork allocation with PuLP;
-5. verifies the solution with Pyomo;
-6. generates the network-flow visualization;
-7. performs capacity sensitivity analysis;
-8. performs flexible Neyman optimization;
-9. calculates stratified-estimator variance;
-10. generates the cost–precision analysis.
+### Notebook and presentation
 
----
+The original academic work is also included:
 
-# Technologies
+- [Jupyter notebook](notebooks/neyman_fieldwork_allocation.ipynb)
+- [Course project presentation](docs/project_presentation.pptx)
 
-- Python
-- NumPy
-- Pandas
-- Matplotlib
-- NetworkX
-- PuLP
-- Pyomo
-- HiGHS
+The main Python script is the recommended way to reproduce the current results.
 
----
+## 17. Testing
 
-# What This Project Demonstrates
+A total of 21 automated tests were written using pytest.
 
-This project connects two decision layers.
+| Test category | Tests | Result |
+|---|---:|---|
+| Dataset and Neyman allocation | 5 | Passed |
+| Optimization and feasibility | 6 | Passed |
+| Sensitivity analysis | 10 | Passed |
+| Total | 21 | Passed |
 
-### Statistical Layer
+The tests check the sample sizes, estimator variance, team capacity constraints, solver agreement and sensitivity analysis results.
 
-**Neyman allocation** determines how many observations should ideally be collected from each stratum.
+All 21 tests passed in the Google Colab environment.
 
-### Operations Research Layer
+## 18. Libraries Used
 
-**Minimum-cost network flow / integer linear programming** determines how field teams should be assigned to achieve those targets under operational constraints.
+| Library | Purpose |
+|---|---|
+| NumPy | Numerical calculations |
+| Pandas | Data processing |
+| PuLP | Integer linear programming |
+| Pyomo | Optimization modelling |
+| CBC | Optimization solver |
+| HiGHS | Optimization solver |
+| NetworkX | Network representation |
+| Matplotlib | Plotting |
+| Pytest | Automated testing |
 
-The combined model balances:
+## 19. Limitations
 
-$$
-\boxed{\text{Statistical Accuracy}}
-\quad\longleftrightarrow\quad
-\boxed{\text{Fieldwork Cost}}
-$$
+- The dataset is synthetic.
+- The team capacities and team-specific cost factors are assumed.
+- Individual respondent locations and travel routes are not optimized.
+- The cost of increasing team capacity is not included.
+- The flexible model penalizes deviations from Neyman allocation rather than directly minimizing variance.
+- The penalty experiment uses a finite grid, so it does not necessarily find every possible cost-variance trade-off.
+- The variance calculation assumes simple random sampling without replacement within each stratum.
 
-rather than treating sampling design and field operations as separate problems.
+## 20. Future Work
 
----
+The model can be extended by using real survey data, adding travel routes, considering interviewer schedules and including uncertainty in travel costs and team availability.
 
-# Limitations
+Another possible extension is to optimize fieldwork cost and estimator variance directly as two separate objectives.
 
-The current experiment uses synthetic data and simplified operational assumptions.
+## 21. Conclusion
 
-In particular:
+This project shows how Neyman allocation and network flow optimization can be used together in survey planning.
 
-- team–stratum costs are constructed using a baseline cost and team-specific efficiency factors;
-- team capacities are fixed;
-- individual respondent routing is not explicitly modeled;
-- interviewer availability is represented through aggregate capacity;
-- the flexible model uses an absolute-deviation penalty from Neyman targets.
+Neyman allocation decides how many samples should be collected from each stratum, while the optimization model decides which teams should collect those samples.
 
-These assumptions make the optimization problem transparent and reproducible while leaving room for future extensions.
+For the given dataset, both PuLP and Pyomo give a minimum fieldwork cost of 6,053.83 while satisfying the exact Neyman targets.
 
----
+The flexible model shows that a small reduction in fieldwork cost is possible if we allow some increase in estimator variance.
 
-# Future Extensions
+## References
 
-Possible extensions include:
+- Cochran, W. G. (1977). *Sampling Techniques*, 3rd Edition. Wiley.
+- Ahuja, R. K., Magnanti, T. L., and Orlin, J. B. (1993). *Network Flows: Theory, Algorithms, and Applications*. Prentice Hall.
+- [PuLP Documentation](https://coin-or.github.io/pulp/)
+- [Pyomo Documentation](https://pyomo.readthedocs.io/)
+- [HiGHS Documentation](https://highs.dev/)
 
-- integer and mixed-integer formulations with additional fieldwork constraints;
-- explicit travel-routing costs;
-- interviewer scheduling;
-- geographic clustering;
-- multi-period fieldwork planning;
-- uncertainty in travel cost and interviewer availability;
-- robust optimization;
-- stochastic programming;
-- multi-objective optimization;
-- Pareto-front analysis of cost versus variance;
-- real survey datasets;
-- interactive dashboards.
-
----
-
-# Author
+## Author
 
 **Dipendu Pal**
 
-IE 501 — Optimization Models  
+IE 501 - Optimization Models  
 Department of Industrial Engineering and Operations Research  
-IIT Bombay
-
-### Project Title
-
-**Network Flow Models for Optimal Survey Sampling and Fieldwork Allocation**
+Indian Institute of Technology Bombay

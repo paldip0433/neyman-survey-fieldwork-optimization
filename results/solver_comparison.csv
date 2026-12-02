@@ -1,0 +1,3 @@
+Solver,Status,Minimum_Cost
+PuLP (CBC),Optimal,6053.83
+Pyomo (HiGHS),Optimal,6053.83
